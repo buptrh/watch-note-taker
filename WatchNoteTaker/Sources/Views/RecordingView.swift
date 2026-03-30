@@ -49,7 +49,7 @@ struct RecordingView: View {
                     .opacity(isLuminanceReduced && viewModel.state == .idle ? 0.6 : 1.0)
 
                 // Connection indicator — always visible, bottom-right corner
-                connectionDot
+                statusBadge
                     .padding(.trailing, DS.Space.sm)
                     .padding(.bottom, DS.Space.sm)
             }
@@ -77,10 +77,17 @@ struct RecordingView: View {
 
     // MARK: - Connection Indicator
 
-    private var connectionDot: some View {
-        Circle()
-            .fill(connector.isConnected ? DS.success : DS.slate.opacity(0.3))
-            .frame(width: 6, height: 6)
+    private var statusBadge: some View {
+        HStack(spacing: 3) {
+            Circle()
+                .fill(connector.isConnected ? DS.success : DS.slate.opacity(0.3))
+                .frame(width: 6, height: 6)
+            if viewModel.pendingNoteCount > 0 {
+                Text("\(viewModel.pendingNoteCount)")
+                    .font(DS.Font.mono(size: 8))
+                    .foregroundStyle(DS.amber)
+            }
+        }
     }
 
     // MARK: - Content

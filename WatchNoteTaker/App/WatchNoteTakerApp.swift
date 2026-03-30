@@ -4,6 +4,8 @@ import AppIntents
 @main
 struct WatchNoteTakerApp: App {
     @State private var viewModel: RecordingViewModel
+    @State private var pendingStore = PendingNoteStore()
+    @State private var syncManager: NoteSyncManager?
 
     init() {
         let recorder = AudioRecorder()
@@ -19,7 +21,6 @@ struct WatchNoteTakerApp: App {
             transcriptionEngine: engine,
             noteStore: store
         )
-        // Prefer phone relay if available, falls back to local automatically
         vm.preferPhoneRelay = true
         _viewModel = State(initialValue: vm)
     }
@@ -29,14 +30,35 @@ struct WatchNoteTakerApp: App {
             RecordingView(viewModel: viewModel)
                 .onAppear {
                     ActionButtonIntent.viewModel = viewModel
+
+                    // Wire pending note queue (Mode 3: watch-only offline recording)
+                    let store = pendingStore
+                    let sm = NoteSyncManager(pendingStore: store)
+                    syncManager = sm
+
+                    viewModel.onPendingNoteQueue = { text, date in
+                        Task { @MainActor in
+                            sm.queueNote(text: text, date: date)
+                        }
+                    }
+
+                    // Update pending count on the view model
+                    viewModel.pendingNoteCount = store.count
+
+                    // Activate AFTER all callbacks are registered
                     WatchPhoneConnector.shared.activate()
+
+                    // Resend any pending notes from previous sessions
+                    sm.resendPending()
                 }
                 .task {
                     ActionButtonShortcutsProvider.updateAppShortcutParameters()
-                    // Only prewarm local model if phone isn't reachable
                     if !WatchPhoneConnector.shared.isConnected {
                         await viewModel.prewarmModel()
                     }
+                }
+                .onChange(of: pendingStore.count) { _, newCount in
+                    viewModel.pendingNoteCount = newCount
                 }
         }
     }

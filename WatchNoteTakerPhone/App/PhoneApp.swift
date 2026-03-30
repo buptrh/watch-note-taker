@@ -6,6 +6,7 @@ import Combine
 struct WatchNoteTakerPhoneApp: App {
     @StateObject private var vaultWriter = VaultWriter()
     @StateObject private var watchService: PhoneTranscriptionService
+    @StateObject private var syncReceiver: NoteSyncReceiver
     @StateObject private var history = RecordingHistory()
     @StateObject private var settings = AppSettings()
     @State private var viewModel: RecordingViewModel?
@@ -15,13 +16,23 @@ struct WatchNoteTakerPhoneApp: App {
     init() {
         let vw = VaultWriter()
         _vaultWriter = StateObject(wrappedValue: vw)
+
+        let noteStore = NoteStore()
         _watchService = StateObject(wrappedValue: PhoneTranscriptionService(
             transcriptionEngine: TranscriptionEngine(),
             vaultWriter: vw,
-            noteStore: NoteStore()
+            noteStore: noteStore
         ))
-        // NOTE: Do NOT activate here. Callbacks must be registered first.
-        // Activation happens in .onAppear after all @StateObject inits complete.
+
+        // NoteSyncReceiver handles offline watch notes
+        _syncReceiver = StateObject(wrappedValue: NoteSyncReceiver(
+            vaultWriter: vw,
+            noteStore: noteStore
+        ))
+
+        // NOTE: Do NOT activate WCSession here.
+        // Callbacks are registered in @StateObject inits.
+        // Activation happens in .onAppear.
     }
 
     var body: some Scene {
@@ -42,11 +53,11 @@ struct WatchNoteTakerPhoneApp: App {
                     )
                     .onAppear {
                         ActionButtonIntent.viewModel = viewModel
+                        // Activate AFTER all callbacks are registered
                         WatchPhoneConnector.shared.activate()
                     }
                     .task {
                         ActionButtonShortcutsProvider.updateAppShortcutParameters()
-                        // Load model in background — don't block recording
                         async let _ = viewModel.prewarmModel()
                         async let _ = watchService.prewarm()
                     }

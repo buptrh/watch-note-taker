@@ -22,6 +22,8 @@ final class WatchPhoneConnector: NSObject, WCSessionDelegate, ObservableObject, 
 
     var onAudioChunkReceived: ((Data, Date) -> Void)?
     var onTranscriptionReceived: ((String) -> Void)?
+    var onPendingNoteReceived: ((String, String, Date) -> Void)?  // (noteId, text, date)
+    var onNoteConfirmationReceived: ((UUID) -> Void)?
 
     // MARK: - Private
 
@@ -136,6 +138,28 @@ final class WatchPhoneConnector: NSObject, WCSessionDelegate, ObservableObject, 
         WCSession.default.sendMessage(message, replyHandler: nil)
     }
 
+    // MARK: - Pending Note Sync (transferUserInfo — queued, background-deliverable)
+
+    /// Watch → Phone: send a transcribed note for vault storage
+    func sendPendingNote(id: UUID, text: String, date: Date) {
+        let userInfo: [String: Any] = [
+            "type": "pendingNote",
+            "noteId": id.uuidString,
+            "text": text,
+            "date": date.timeIntervalSince1970
+        ]
+        WCSession.default.transferUserInfo(userInfo)
+    }
+
+    /// Phone → Watch: confirm a note was saved to vault
+    func sendNoteConfirmation(id: String) {
+        let userInfo: [String: Any] = [
+            "type": "noteConfirmation",
+            "noteId": id
+        ]
+        WCSession.default.transferUserInfo(userInfo)
+    }
+
     // MARK: - Connection Monitoring
 
     private func startConnectionMonitor() {
@@ -195,6 +219,29 @@ final class WatchPhoneConnector: NSObject, WCSessionDelegate, ObservableObject, 
         DispatchQueue.main.async {
             self.remoteIsRecording = isRecording
             self.remoteDevice = isRecording ? device : nil
+        }
+    }
+
+    // MARK: - WCSessionDelegate: UserInfo (pending note sync)
+
+    func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
+        markConnected()
+        guard let type = userInfo["type"] as? String else { return }
+
+        switch type {
+        case "pendingNote":
+            if let noteId = userInfo["noteId"] as? String,
+               let text = userInfo["text"] as? String,
+               let timestamp = userInfo["date"] as? TimeInterval {
+                onPendingNoteReceived?(noteId, text, Date(timeIntervalSince1970: timestamp))
+            }
+        case "noteConfirmation":
+            if let noteId = userInfo["noteId"] as? String,
+               let uuid = UUID(uuidString: noteId) {
+                onNoteConfirmationReceived?(uuid)
+            }
+        default:
+            break
         }
     }
 

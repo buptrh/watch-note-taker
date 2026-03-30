@@ -46,6 +46,12 @@ final class RecordingViewModel: RecordingToggleable {
     /// Called when a recording is saved successfully (text, date, duration)
     var onRecordingSaved: ((String, Date, TimeInterval) -> Void)?
 
+    /// Called to queue a pending note for sync (watch Mode 3)
+    var onPendingNoteQueue: ((String, Date) -> Void)?
+
+    /// Number of pending notes awaiting sync
+    var pendingNoteCount: Int = 0
+
     /// Whether the other device is currently recording
     var isRemoteRecording: Bool { connector.remoteIsRecording }
 
@@ -211,6 +217,9 @@ final class RecordingViewModel: RecordingToggleable {
 
                 if activeMode == .phoneStream {
                     connector.sendRecordingComplete(date: now)
+                } else if activeMode == .localTranscription {
+                    // Watch recorded offline — queue note for sync to phone vault
+                    onPendingNoteQueue?(fullText, now)
                 }
 
                 lastCaptureTimestamp = Date()

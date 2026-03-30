@@ -29,9 +29,15 @@ struct ConfirmationIndicator: View {
                     .foregroundStyle(DS.slateLight)
             }
             if let mode {
-                Text(mode)
-                    .font(DS.Font.mono(size: 8))
-                    .foregroundStyle(DS.slate)
+                if mode == TranscriptionMode.localTranscription.rawValue {
+                    Text("Queued for sync")
+                        .font(DS.Font.mono(size: 9))
+                        .foregroundStyle(DS.amber)
+                } else {
+                    Text(mode)
+                        .font(DS.Font.mono(size: 8))
+                        .foregroundStyle(DS.slate)
+                }
             }
 
             if let text, !text.isEmpty {
